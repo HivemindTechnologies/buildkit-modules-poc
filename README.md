@@ -14,17 +14,16 @@ dalec-buildkit-poc/
 │   └── team-cli/dalec.yml        # Packages an inline script + declares runtime apt deps (jq, git)
 └── workspace/
     ├── dependencies.yaml         # Team-facing metadata file (baseimage, Dalec modules, extra apt)
-    ├── Dockerfile.tmpl           # Standard Go text/template (gomplate) for workspace/Dockerfile
-    └── Dockerfile                # Rendered output from dependencies.yaml + Dockerfile.tmpl
+    └── Dockerfile.tmpl           # Standard Go text/template rendered by GitLab CI
 ```
 
 ## Run the PoC Locally
 
 > Requires Docker with BuildKit (`docker buildx`). Ensure a `docker-container` builder is active if `--mount` across bake targets or Dalec frontend caching needs it.
 
-### 1. Edit team dependencies & render `workspace/Dockerfile` with `gomplate`
+### 1. Edit team dependencies
 
-Teams only edit `workspace/dependencies.yaml` (`baseimage`, `modules`, `apt`) and render `workspace/Dockerfile` using [`gomplate`](https://docs.gomplate.ca/):
+Teams only edit `workspace/dependencies.yaml` (`baseimage`, `modules`, `apt`). For local builds, render `workspace/Dockerfile` using [`gomplate`](https://docs.gomplate.ca/):
 
 ```bash
 cd dalec-buildkit-poc
@@ -38,11 +37,7 @@ docker run --rm -v "$PWD":/work -w /work hairyhenderson/gomplate:stable \
   -c .=workspace/dependencies.yaml -f workspace/Dockerfile.tmpl -o workspace/Dockerfile
 ```
 
-In CI, you can fail if `workspace/Dockerfile` is out of sync:
-
-```bash
-diff -u workspace/Dockerfile <(gomplate -c .=workspace/dependencies.yaml -f workspace/Dockerfile.tmpl)
-```
+GitLab CI renders the file as an artifact and passes it to the workspace build job; it does not need to be committed.
 
 ### 2. Build everything with `docker buildx bake`
 
@@ -136,7 +131,7 @@ Notes:
 - **No bake in workspace repos:** `docker-bake.hcl` and its `contexts` only serve this single-repo PoC. Workspace repos use fully-qualified pinned registry refs, which need no mapping.
 - **Renovate:** opens PRs against `dependencies.yaml` when `baseimage` or a module publishes a new tag. A custom regex manager is needed for the `modules` list.
 - **Registry access:** the workspace job's token must be able to pull the base image and module images.
-- **Status:** the `workspace-ci` template and example workspace repo are not built yet. This PoC's `.gitlab-ci.yml` is the starting point (the `check-rendered-dockerfile` job would be replaced by a render step).
+- **Status:** the `workspace-ci` template and example workspace repo are not built yet. This PoC's `.gitlab-ci.yml` is the starting point for that template.
 
 ## Backstage Integration (design only, not built)
 

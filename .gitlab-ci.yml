@@ -4,6 +4,9 @@
 stages: [render, modules, baseimage, workspace]
 
 default:
+  retry:
+    max: 2
+    when: [script_failure, runner_system_failure, stuck_or_timeout_failure]
   image:
     name: moby/buildkit:rootless
     entrypoint: [""] # required: the image otherwise starts the daemon and the job hangs
@@ -30,16 +33,18 @@ variables:
   # Behind a proxy, also set http_proxy/https_proxy/no_proxy and pass them as --opt build-arg:* below.
   # With a registry mirror, add `--config /path/buildkit.toml` to BUILDKITD_FLAGS.
 
-# Fails if the committed workspace/Dockerfile is out of sync with dependencies.yaml + Dockerfile.tmpl.
-check-rendered-dockerfile:
+render-workspace-dockerfile:
   stage: render
   image:
     name: hairyhenderson/gomplate:stable-alpine
     entrypoint: [""]
   before_script: []
   script:
-    - gomplate -c .=workspace/dependencies.yaml -f workspace/Dockerfile.tmpl -o /tmp/Dockerfile
-    - diff -u workspace/Dockerfile /tmp/Dockerfile
+    - gomplate -c .=workspace/dependencies.yaml -f workspace/Dockerfile.tmpl -o workspace/Dockerfile
+  artifacts:
+    paths:
+      - workspace/Dockerfile
+    expire_in: 1 day
 
 # Dalec modules: .deb scratch images pushed as <registry>/modules/<name>:<version>-<revision>.
 build-module:
@@ -57,7 +62,7 @@ build-module:
         --opt filename=dalec.yml \
         --opt target=bookworm/deb \
         --import-cache type=registry,ref=$CACHE_REF/$MODULE \
-        --export-cache type=registry,ref=$CACHE_REF/$MODULE,mode=max \
+        --export-cache type=registry,ref=$CACHE_REF/$MODULE,mode=max,ignore-error=true \
         --output type=image,name=$PUBLISH_REGISTRY/modules/$MODULE:$TAG,push=true
 
 build-baseimage:
@@ -69,13 +74,15 @@ build-baseimage:
         --local context=baseimage \
         --local dockerfile=baseimage \
         --import-cache type=registry,ref=$CACHE_REF/baseimage \
-        --export-cache type=registry,ref=$CACHE_REF/baseimage,mode=max \
+        --export-cache type=registry,ref=$CACHE_REF/baseimage,mode=max,ignore-error=true \
         --output type=image,name=$PUBLISH_REGISTRY/baseimage:$BASEIMAGE_TAG,push=true
 
 # Pinned registry refs in workspace/dependencies.yaml are pulled directly; no context overrides needed.
 # Modules/baseimage must already be published (previous pipeline or their own repo's CI).
 build-workspace:
   stage: workspace
+  dependencies:
+    - render-workspace-dockerfile
   script:
     - |
       buildctl-daemonless.sh build \
@@ -85,5 +92,5 @@ build-workspace:
         --opt attest:sbom= \
         --opt attest:provenance=mode=max \
         --import-cache type=registry,ref=$CACHE_REF/workspace \
-        --export-cache type=registry,ref=$CACHE_REF/workspace,mode=max \
+        --export-cache type=registry,ref=$CACHE_REF/workspace,mode=max,ignore-error=true \
         --output type=image,name=$CI_REGISTRY_IMAGE/workspace:$CI_COMMIT_SHA,push=true
