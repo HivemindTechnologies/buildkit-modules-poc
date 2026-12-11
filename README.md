@@ -137,3 +137,22 @@ Notes:
 - **Renovate:** opens PRs against `dependencies.yaml` when `baseimage` or a module publishes a new tag. A custom regex manager is needed for the `modules` list.
 - **Registry access:** the workspace job's token must be able to pull the base image and module images.
 - **Status:** the `workspace-ci` template and example workspace repo are not built yet. This PoC's `.gitlab-ci.yml` is the starting point (the `check-rendered-dockerfile` job would be replaced by a render step).
+
+## Backstage Integration (design only, not built)
+
+[Backstage](https://backstage.io) would be the catalog and self-service layer in front of the multi-repo model above. Nothing in the build pipeline changes, because `dependencies.yaml` is already the single team-facing file.
+
+1. **Catalog**
+   - Add a `catalog-info.yaml` to each module repo (`Component`, type `workspace-module`), the base image, and each workspace repo (type `workspace-image`).
+   - Express usage with `spec.dependsOn`. Generate it from `dependencies.yaml` in CI, or with a custom entity processor, so the graph shows which workspaces use which module.
+   - The GitLab/CI plugins show pipeline runs per entity.
+2. **Scaffolder (self-service)**
+   - A Software Template asks for team name, base image, modules (an `EntityPicker` filtered to `type=workspace-module`) and extra apt packages.
+   - It creates the GitLab repo from a skeleton: `dependencies.yaml`, a `.gitlab-ci.yml` that includes the `workspace-ci` template, and `catalog-info.yaml`. It then registers the entity.
+3. **Day-two changes**
+   - Renovate keeps pinned tags current.
+   - Adding or removing a module is a merge request against `dependencies.yaml`; a second template or scaffolder action can open it.
+4. **Optional extras**
+   - TechDocs for module READMEs.
+   - Link the SBOM and provenance attestations from the entity page, or feed them to a tool like Dependency-Track.
+   - Link each workspace entity to its Coder template.
