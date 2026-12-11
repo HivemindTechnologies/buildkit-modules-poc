@@ -104,6 +104,36 @@ docker buildx build -f modules/team-cli/dalec.yml --target=bookworm/container -t
 
 ## Mapping This to Multi-Repo Production
 
-1. **`modules` repo CI**: Builds each `modules/<name>/dalec.yml` with `--target=bookworm/deb` and pushes `<registry>/modules/<name>:<version>` (e.g. `2.0.3-1`).
-2. **`workspace` repo `Dockerfile`**: Pins `<registry>/baseimage:<tag>` and `<registry>/modules/<name>:<tag>` in `RUN --mount=type=bind,from=...`.
-3. **Renovate**: Automatically opens PRs to workspace repos whenever `baseimage` or a Dalec module image publishes a new tag.
+Workspace teams own one file, `dependencies.yaml`. Everything else is owned by the platform team.
+
+| Repo | Owner | Contents |
+|---|---|---|
+| `modules` | Platform | `modules/<name>/dalec.yml`; CI builds each with `--target=bookworm/deb` (rootless BuildKit) and publishes `<registry>/modules/<name>:<version>-<revision>` (e.g. `2.0.3-1`). |
+| `baseimage` | Platform | `baseimage/Dockerfile`; CI publishes `<registry>/baseimage:<tag>`. |
+| `workspace-ci` | Platform | `Dockerfile.tmpl` and a reusable CI template (`workspace.gitlab-ci.yml`) that renders the Dockerfile with `gomplate` and builds it with rootless BuildKit. |
+| `workspace-<team>` | Each team | `dependencies.yaml` and a `.gitlab-ci.yml` that includes the template. |
+
+Example workspace repo:
+
+```yaml
+# dependencies.yaml
+baseimage: registry.example.com/poc/baseimage:1.0.0
+modules:
+  - registry.example.com/poc/modules/go-md2man:2.0.3-1
+apt: [ripgrep]
+```
+
+```yaml
+# .gitlab-ci.yml
+include:
+  - project: platform/workspace-ci
+    ref: v1 # pin the template version so changes are opt-in
+    file: workspace.gitlab-ci.yml
+```
+
+Notes:
+- **Rendering in CI:** the template renders the Dockerfile at build time, so it is not committed to workspace repos and there is no sync check. Publish it as a CI artifact if teams need to inspect it.
+- **No bake in workspace repos:** `docker-bake.hcl` and its `contexts` only serve this single-repo PoC. Workspace repos use fully-qualified pinned registry refs, which need no mapping.
+- **Renovate:** opens PRs against `dependencies.yaml` when `baseimage` or a module publishes a new tag. A custom regex manager is needed for the `modules` list.
+- **Registry access:** the workspace job's token must be able to pull the base image and module images.
+- **Status:** the `workspace-ci` template and example workspace repo are not built yet. This PoC's `.gitlab-ci.yml` is the starting point (the `check-rendered-dockerfile` job would be replaced by a render step).
