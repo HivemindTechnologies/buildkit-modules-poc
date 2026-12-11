@@ -52,6 +52,19 @@ docker buildx bake --load
 
 *(If behind a corporate proxy, pass standard BuildKit proxy args: `--set '*.args.HTTP_PROXY=...' --set '*.args.HTTPS_PROXY=...'`.)*
 
+#### Run the build on rootless BuildKit in Kubernetes (no privileged pods)
+
+`k8s/buildkitd.yaml` runs `moby/buildkit:rootless` (non-root UID 1000, `privileged: false`). It needs unconfined seccomp/AppArmor for user namespaces; on clusters with user-namespace support, use `hostUsers: false` with `RuntimeDefault` seccomp instead. Use it as a remote builder; bake, Dalec and `RUN --mount` work unchanged:
+
+```bash
+kubectl apply -f k8s/buildkitd.yaml
+kubectl -n buildkit port-forward svc/buildkitd 1234:1234 &
+docker buildx create --name k8s-rootless --driver remote tcp://localhost:1234 --use
+docker buildx bake --load   # or --push with registry-qualified tags in production
+```
+
+The daemon is unauthenticated, so keep it ClusterIP-only or add mTLS. For CI pods, the same `docker buildx create --driver remote tcp://buildkitd.buildkit:1234` works, so the CI pods themselves need no special permissions. Kaniko is not needed (see `../dalec-kaniko-poc` for the Kaniko-compatible variant).
+
 ### 3. Verify the composed workspace image
 
 ```bash

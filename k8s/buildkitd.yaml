@@ -1,0 +1,59 @@
+# Rootless BuildKit daemon for running this PoC (bake + Dalec) without privileged pods.
+# Needs unconfined seccomp/AppArmor for user namespaces, but NOT privileged: true.
+# On clusters with user-namespace support, set `hostUsers: false` and use RuntimeDefault seccomp instead.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: buildkit
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: buildkitd, namespace: buildkit}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: buildkitd}}
+  template:
+    metadata:
+      labels: {app: buildkitd}
+      annotations:
+        container.apparmor.security.beta.kubernetes.io/buildkitd: unconfined
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: Unconfined}
+      containers:
+        - name: buildkitd
+          image: moby/buildkit:rootless
+          args:
+            - --addr=tcp://0.0.0.0:1234
+            - --oci-worker-no-process-sandbox
+          ports: [{containerPort: 1234}]
+          readinessProbe:
+            exec: {command: [buildctl, --addr, "tcp://127.0.0.1:1234", debug, workers]}
+            periodSeconds: 10
+          # Do not set allowPrivilegeEscalation: false; no_new_privs breaks newuidmap's file capabilities.
+          securityContext:
+            allowPrivilegeEscalation: true
+            privileged: false
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: 2
+              memory: 4Gi
+          volumeMounts:
+            - {name: state, mountPath: /home/user/.local/share/buildkit}
+      volumes:
+        - name: state
+          emptyDir: {}
+---
+# ClusterIP only: the daemon is unauthenticated. Reach it via port-forward or add mTLS before exposing it.
+apiVersion: v1
+kind: Service
+metadata: {name: buildkitd, namespace: buildkit}
+spec:
+  selector: {app: buildkitd}
+  ports: [{port: 1234, targetPort: 1234}]
