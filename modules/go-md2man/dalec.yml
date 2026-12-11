@@ -1,0 +1,39 @@
+# syntax=ghcr.io/project-dalec/dalec/frontend:latest
+name: go-md2man
+version: 2.0.3
+revision: "1"
+packager: Platform Team
+vendor: Platform Team
+license: MIT
+description: Example Go CLI built from source with Dalec into a .deb module package
+website: https://github.com/cpuguy83/go-md2man
+
+sources:
+  src:
+    generate:
+      - gomod: {}
+    git:
+      url: https://github.com/cpuguy83/go-md2man.git
+      commit: "v2.0.3"
+
+dependencies:
+  build:
+    golang: {}
+
+build:
+  env:
+    CGO_ENABLED: "0"
+  steps:
+    - command: |
+        cd src
+        go build -o go-md2man .
+
+artifacts:
+  binaries:
+    src/go-md2man: {}
+
+tests:
+  - name: Check binary permissions
+    files:
+      /usr/bin/go-md2man:
+        permissions: 0755

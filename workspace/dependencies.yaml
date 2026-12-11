@@ -1,0 +1,8 @@
+baseimage: coder-baseimage:poc
+
+modules:
+  - coder-mod-go-md2man:poc
+  - coder-mod-team-cli:poc
+
+apt:
+  - ripgrep

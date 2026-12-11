@@ -1,0 +1,21 @@
+# syntax=docker/dockerfile:1
+# Generated from workspace/dependencies.yaml via gomplate. Do not edit manually.
+FROM {{ .baseimage }}
+{{ if or .modules .apt }}
+USER root
+{{ if .modules -}}
+RUN {{ range $i, $m := .modules }}{{ if $i }}    {{ end }}--mount=type=bind,from={{ $m }},target=/tmp/mod-{{ $i }} \
+{{ end -}}
+    set -eu; \
+    DEBS="$(find{{ range $i, $_ := .modules }} /tmp/mod-{{ $i }}{{ end }} -name '*.deb')"; \
+    test -n "$DEBS"; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends $DEBS{{ range .apt }} {{ . }}{{ end }}; \
+    rm -rf /var/lib/apt/lists/*
+{{ else -}}
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends{{ range .apt }} {{ . }}{{ end }} && \
+    rm -rf /var/lib/apt/lists/*
+{{ end -}}
+USER coder
+{{ end -}}

@@ -1,0 +1,40 @@
+# syntax=ghcr.io/project-dalec/dalec/frontend:latest
+name: team-cli
+version: 0.1.0
+revision: "1"
+packager: Platform Team
+vendor: Platform Team
+license: MIT
+description: Example internal team CLI packaged as a .deb with runtime apt dependencies
+
+sources:
+  team-cli:
+    inline:
+      file:
+        contents: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          echo '{"status":"ok","tool":"team-cli","version":"0.1.0"}' | jq .
+          echo "git version: $(git --version)"
+
+dependencies:
+  runtime:
+    jq: {}
+    git: {}
+
+build:
+  steps:
+    - command: |
+        chmod 0755 team-cli
+
+artifacts:
+  binaries:
+    team-cli: {}
+
+tests:
+  - name: Check CLI binary and runtime dependencies
+    files:
+      /usr/bin/team-cli:
+        permissions: 0755
+    steps:
+      - command: /usr/bin/team-cli
