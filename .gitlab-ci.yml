@@ -1,0 +1,81 @@
+# Kaniko-free CI: rootless, daemonless BuildKit (no privileged containers, no docker:dind).
+# Follows https://docs.gitlab.com/ci/docker/using_buildkit/#migrate-from-kaniko-to-buildkit
+# Runner pods need unconfined seccomp/AppArmor for user namespaces (same as k8s/buildkitd.yaml).
+stages: [modules, baseimage, workspace]
+
+default:
+  image:
+    name: moby/buildkit:rootless
+    entrypoint: [""] # required: the image otherwise starts the daemon and the job hangs
+  before_script:
+    - mkdir -p ~/.docker
+    - |
+      echo "{\"auths\":{\"$CI_REGISTRY\":{\"auth\":\"$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')\"}}}" > ~/.docker/config.json
+    # Optional private CA: set CA_CERT (file-type variable) with the full chain.
+    - |
+      if [ -n "${CA_CERT:-}" ]; then
+        REG_HOST="${CI_REGISTRY%%/*}"
+        mkdir -p "$HOME/.config/buildkit/certs/$REG_HOST"
+        cat "$CA_CERT" > "$HOME/.config/buildkit/certs/$REG_HOST/ca.pem"
+        printf '[registry."%s"]\n  ca = ["%s"]\n' "$REG_HOST" "$HOME/.config/buildkit/certs/$REG_HOST/ca.pem" > "$HOME/.config/buildkit/buildkitd.toml"
+        export SSL_CERT_FILE="$HOME/.config/buildkit/certs/$REG_HOST/ca.pem"
+      fi
+
+variables:
+  BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+  CACHE_REF: $CI_REGISTRY_IMAGE/cache
+  # Behind a proxy, also set http_proxy/https_proxy/no_proxy and pass them as --opt build-arg:* below.
+  # With a registry mirror, add `--config /path/buildkit.toml` to BUILDKITD_FLAGS.
+
+# Dalec modules: .deb scratch images pushed as <registry>/modules/<name>:<version>-<revision>.
+build-module:
+  stage: modules
+  parallel:
+    matrix:
+      - MODULE: [go-md2man, team-cli]
+  script:
+    - |
+      TAG="$(awk '/^version:/{v=$2} /^revision:/{gsub(/"/,"",$2); r=$2} END{print v"-"r}' modules/$MODULE/dalec.yml)"
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=modules/$MODULE \
+        --local dockerfile=modules/$MODULE \
+        --opt filename=dalec.yml \
+        --opt target=bookworm/deb \
+        --import-cache type=registry,ref=$CACHE_REF/$MODULE \
+        --export-cache type=registry,ref=$CACHE_REF/$MODULE,mode=max \
+        --output type=image,name=$CI_REGISTRY_IMAGE/modules/$MODULE:$TAG,push=true
+      echo "$TAG" > tag-$MODULE.txt
+  artifacts:
+    paths: [tag-*.txt]
+
+build-baseimage:
+  stage: baseimage
+  script:
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=baseimage \
+        --local dockerfile=baseimage \
+        --import-cache type=registry,ref=$CACHE_REF/baseimage \
+        --export-cache type=registry,ref=$CACHE_REF/baseimage,mode=max \
+        --output type=image,name=$CI_REGISTRY_IMAGE/baseimage:$CI_COMMIT_SHA,push=true
+
+# The workspace Dockerfile uses RUN --mount and named contexts; both work natively on BuildKit.
+build-workspace:
+  stage: workspace
+  needs: [build-module, build-baseimage]
+  script:
+    - |
+      buildctl-daemonless.sh build \
+        --frontend dockerfile.v0 \
+        --local context=workspace \
+        --local dockerfile=workspace \
+        --opt context:coder-baseimage:poc=docker-image://$CI_REGISTRY_IMAGE/baseimage:$CI_COMMIT_SHA \
+        --opt context:coder-mod-go-md2man:poc=docker-image://$CI_REGISTRY_IMAGE/modules/go-md2man:$(cat tag-go-md2man.txt) \
+        --opt context:coder-mod-team-cli:poc=docker-image://$CI_REGISTRY_IMAGE/modules/team-cli:$(cat tag-team-cli.txt) \
+        --opt attest:sbom= \
+        --opt attest:provenance=mode=max \
+        --import-cache type=registry,ref=$CACHE_REF/workspace \
+        --export-cache type=registry,ref=$CACHE_REF/workspace,mode=max \
+        --output type=image,name=$CI_REGISTRY_IMAGE/workspace:$CI_COMMIT_SHA,push=true

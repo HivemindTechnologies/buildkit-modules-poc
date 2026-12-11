@@ -65,6 +65,19 @@ docker buildx bake --load   # or --push with registry-qualified tags in producti
 
 The daemon is unauthenticated, so keep it ClusterIP-only or add mTLS. For CI pods, the same `docker buildx create --driver remote tcp://buildkitd.buildkit:1234` works, so the CI pods themselves need no special permissions. Kaniko is not needed (see `../dalec-kaniko-poc` for the Kaniko-compatible variant).
 
+#### Migrating CI from Kaniko (GitLab)
+
+`.gitlab-ci.yml` follows the [GitLab Kaniko-to-BuildKit migration guide](https://docs.gitlab.com/ci/docker/using_buildkit/#migrate-from-kaniko-to-buildkit), using daemonless `moby/buildkit:rootless` jobs:
+
+- `entrypoint: [""]` and `BUILDKITD_FLAGS: --oci-worker-no-process-sandbox` on every job.
+- Registry auth written manually to `~/.docker/config.json` (no automatic login in rootless mode).
+- Registry-based cache (`--import-cache` / `--export-cache ... mode=max`) per image.
+- Optional private CA via a `CA_CERT` file variable: `buildkitd.toml` plus `SSL_CERT_FILE`. The rootless image has no system CA store.
+- Proxy and mirror settings are noted in the file's comments (`--opt build-arg:http_proxy=...`, `--config buildkit.toml`).
+- Dalec modules build with `--frontend dockerfile.v0 --opt filename=dalec.yml --opt target=bookworm/deb`; bake's named contexts become `--opt context:<name>=docker-image://...`.
+
+Runner pods need unconfined seccomp/AppArmor, as in `k8s/buildkitd.yaml`. This pipeline is untested against a real GitLab runner.
+
 ### 3. Verify the composed workspace image
 
 ```bash
