@@ -5,21 +5,21 @@ group "default" {
 target "baseimage" {
   context    = "baseimage"
   dockerfile = "Dockerfile"
-  tags       = ["coder-baseimage:poc"]
+  tags       = ["registry.example.com/poc/baseimage:1.0.0"]
 }
 
 target "mod-go-md2man" {
   context    = "modules/go-md2man"
   dockerfile = "dalec.yml"
   target     = "bookworm/deb"
-  tags       = ["coder-mod-go-md2man:poc"]
+  tags       = ["registry.example.com/poc/modules/go-md2man:2.0.3-1"]
 }
 
 target "mod-team-cli" {
   context    = "modules/team-cli"
   dockerfile = "dalec.yml"
   target     = "bookworm/deb"
-  tags       = ["coder-mod-team-cli:poc"]
+  tags       = ["registry.example.com/poc/modules/team-cli:0.1.0-1"]
 }
 
 target "workspace" {
@@ -27,9 +27,9 @@ target "workspace" {
   dockerfile = "Dockerfile"
   tags       = ["coder-workspace:poc"]
   contexts = {
-    "coder-baseimage:poc"    = "target:baseimage"
-    "coder-mod-go-md2man:poc" = "target:mod-go-md2man"
-    "coder-mod-team-cli:poc" = "target:mod-team-cli"
+    "registry.example.com/poc/baseimage:1.0.0" = "target:baseimage"
+    "registry.example.com/poc/modules/go-md2man:2.0.3-1" = "target:mod-go-md2man"
+    "registry.example.com/poc/modules/team-cli:0.1.0-1" = "target:mod-team-cli"
   }
   attest = [
         { type = "sbom" },

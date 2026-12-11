@@ -74,7 +74,8 @@ The daemon is unauthenticated, so keep it ClusterIP-only or add mTLS. For CI pod
 - Registry-based cache (`--import-cache` / `--export-cache ... mode=max`) per image.
 - Optional private CA via a `CA_CERT` file variable: `buildkitd.toml` plus `SSL_CERT_FILE`. The rootless image has no system CA store.
 - Proxy and mirror settings are noted in the file's comments (`--opt build-arg:http_proxy=...`, `--config buildkit.toml`).
-- Dalec modules build with `--frontend dockerfile.v0 --opt filename=dalec.yml --opt target=bookworm/deb`; bake's named contexts become `--opt context:<name>=docker-image://...`.
+- Dalec modules build with `--frontend dockerfile.v0 --opt filename=dalec.yml --opt target=bookworm/deb` and are published as `$PUBLISH_REGISTRY/modules/<name>:<version>-<revision>`.
+- `workspace/dependencies.yaml` pins fully-qualified registry refs (`registry.example.com/poc/...`; replace with your registry and set `PUBLISH_REGISTRY` to match). The workspace job pulls them directly, so it needs no `--opt context:` overrides. Modules and baseimage must be published before the workspace job runs. `docker-bake.hcl` maps the same names to local targets so local builds still work.
 
 Runner pods need unconfined seccomp/AppArmor, as in `k8s/buildkitd.yaml`. This pipeline is untested against a real GitLab runner.
 

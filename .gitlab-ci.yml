@@ -24,6 +24,9 @@ default:
 variables:
   BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
   CACHE_REF: $CI_REGISTRY_IMAGE/cache
+  # Where modules/baseimage are published. Must match the pins in workspace/dependencies.yaml.
+  PUBLISH_REGISTRY: $CI_REGISTRY_IMAGE
+  BASEIMAGE_TAG: "1.0.0"
   # Behind a proxy, also set http_proxy/https_proxy/no_proxy and pass them as --opt build-arg:* below.
   # With a registry mirror, add `--config /path/buildkit.toml` to BUILDKITD_FLAGS.
 
@@ -55,10 +58,7 @@ build-module:
         --opt target=bookworm/deb \
         --import-cache type=registry,ref=$CACHE_REF/$MODULE \
         --export-cache type=registry,ref=$CACHE_REF/$MODULE,mode=max \
-        --output type=image,name=$CI_REGISTRY_IMAGE/modules/$MODULE:$TAG,push=true
-      echo "$TAG" > tag-$MODULE.txt
-  artifacts:
-    paths: [tag-*.txt]
+        --output type=image,name=$PUBLISH_REGISTRY/modules/$MODULE:$TAG,push=true
 
 build-baseimage:
   stage: baseimage
@@ -70,21 +70,18 @@ build-baseimage:
         --local dockerfile=baseimage \
         --import-cache type=registry,ref=$CACHE_REF/baseimage \
         --export-cache type=registry,ref=$CACHE_REF/baseimage,mode=max \
-        --output type=image,name=$CI_REGISTRY_IMAGE/baseimage:$CI_COMMIT_SHA,push=true
+        --output type=image,name=$PUBLISH_REGISTRY/baseimage:$BASEIMAGE_TAG,push=true
 
-# The workspace Dockerfile uses RUN --mount and named contexts; both work natively on BuildKit.
+# Pinned registry refs in workspace/dependencies.yaml are pulled directly; no context overrides needed.
+# Modules/baseimage must already be published (previous pipeline or their own repo's CI).
 build-workspace:
   stage: workspace
-  needs: [build-module, build-baseimage]
   script:
     - |
       buildctl-daemonless.sh build \
         --frontend dockerfile.v0 \
         --local context=workspace \
         --local dockerfile=workspace \
-        --opt context:coder-baseimage:poc=docker-image://$CI_REGISTRY_IMAGE/baseimage:$CI_COMMIT_SHA \
-        --opt context:coder-mod-go-md2man:poc=docker-image://$CI_REGISTRY_IMAGE/modules/go-md2man:$(cat tag-go-md2man.txt) \
-        --opt context:coder-mod-team-cli:poc=docker-image://$CI_REGISTRY_IMAGE/modules/team-cli:$(cat tag-team-cli.txt) \
         --opt attest:sbom= \
         --opt attest:provenance=mode=max \
         --import-cache type=registry,ref=$CACHE_REF/workspace \
