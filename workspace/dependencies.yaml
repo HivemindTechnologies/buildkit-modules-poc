@@ -1,8 +1,8 @@
-baseimage: registry.example.com/poc/baseimage:1.0.0
+baseimage: registry.gitlab.com/none-group9304947/dalec-buildkit-poc/baseimage:1.0.0
 
 modules:
-  - registry.example.com/poc/modules/go-md2man:2.0.3-1
-  - registry.example.com/poc/modules/team-cli:0.1.0-1
+  - registry.gitlab.com/none-group9304947/dalec-buildkit-poc/modules/go-md2man:2.0.3-1
+  - registry.gitlab.com/none-group9304947/dalec-buildkit-poc/modules/team-cli:0.1.0-1
 
 apt:
   - ripgrep

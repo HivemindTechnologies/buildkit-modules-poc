@@ -5,21 +5,21 @@ group "default" {
 target "baseimage" {
   context    = "baseimage"
   dockerfile = "Dockerfile"
-  tags       = ["registry.example.com/poc/baseimage:1.0.0"]
+  tags       = ["registry.gitlab.com/none-group9304947/dalec-buildkit-poc/baseimage:1.0.0"]
 }
 
 target "mod-go-md2man" {
   context    = "modules/go-md2man"
   dockerfile = "dalec.yml"
   target     = "bookworm/deb"
-  tags       = ["registry.example.com/poc/modules/go-md2man:2.0.3-1"]
+  tags       = ["registry.gitlab.com/none-group9304947/dalec-buildkit-poc/modules/go-md2man:2.0.3-1"]
 }
 
 target "mod-team-cli" {
   context    = "modules/team-cli"
   dockerfile = "dalec.yml"
   target     = "bookworm/deb"
-  tags       = ["registry.example.com/poc/modules/team-cli:0.1.0-1"]
+  tags       = ["registry.gitlab.com/none-group9304947/dalec-buildkit-poc/modules/team-cli:0.1.0-1"]
 }
 
 target "workspace" {
@@ -27,9 +27,9 @@ target "workspace" {
   dockerfile = "Dockerfile"
   tags       = ["coder-workspace:poc"]
   contexts = {
-    "registry.example.com/poc/baseimage:1.0.0" = "target:baseimage"
-    "registry.example.com/poc/modules/go-md2man:2.0.3-1" = "target:mod-go-md2man"
-    "registry.example.com/poc/modules/team-cli:0.1.0-1" = "target:mod-team-cli"
+    "registry.gitlab.com/none-group9304947/dalec-buildkit-poc/baseimage:1.0.0" = "target:baseimage"
+    "registry.gitlab.com/none-group9304947/dalec-buildkit-poc/modules/go-md2man:2.0.3-1" = "target:mod-go-md2man"
+    "registry.gitlab.com/none-group9304947/dalec-buildkit-poc/modules/team-cli:0.1.0-1" = "target:mod-team-cli"
   }
   attest = [
         { type = "sbom" },
