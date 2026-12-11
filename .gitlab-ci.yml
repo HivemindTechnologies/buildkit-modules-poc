@@ -1,7 +1,7 @@
 # Kaniko-free CI: rootless, daemonless BuildKit (no privileged containers, no docker:dind).
 # Follows https://docs.gitlab.com/ci/docker/using_buildkit/#migrate-from-kaniko-to-buildkit
 # Runner pods need unconfined seccomp/AppArmor for user namespaces (same as k8s/buildkitd.yaml).
-stages: [modules, baseimage, workspace]
+stages: [render, modules, baseimage, workspace]
 
 default:
   image:
@@ -26,6 +26,17 @@ variables:
   CACHE_REF: $CI_REGISTRY_IMAGE/cache
   # Behind a proxy, also set http_proxy/https_proxy/no_proxy and pass them as --opt build-arg:* below.
   # With a registry mirror, add `--config /path/buildkit.toml` to BUILDKITD_FLAGS.
+
+# Fails if the committed workspace/Dockerfile is out of sync with dependencies.yaml + Dockerfile.tmpl.
+check-rendered-dockerfile:
+  stage: render
+  image:
+    name: hairyhenderson/gomplate:stable-alpine
+    entrypoint: [""]
+  before_script: []
+  script:
+    - gomplate -c .=workspace/dependencies.yaml -f workspace/Dockerfile.tmpl -o /tmp/Dockerfile
+    - diff -u workspace/Dockerfile /tmp/Dockerfile
 
 # Dalec modules: .deb scratch images pushed as <registry>/modules/<name>:<version>-<revision>.
 build-module:
